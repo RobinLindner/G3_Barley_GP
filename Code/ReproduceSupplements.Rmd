@@ -1,0 +1,844 @@
+---
+title: "Supplemental material"
+author: "Robin Lindner"
+date: "2026-06-15"
+output: pdf_document
+
+header-includes:
+  - \usepackage{caption}
+  - \captionsetup[figure]{labelfont=bf}
+  - \captionsetup[table]{labelfont=bf}
+---
+
+```{r measurements,echo=FALSE,warning=FALSE,message=FALSE, fig.width=6, fig.height=6, fig.cap = "**Experiment-wise measurement log for each group.** The y-axis labels consist of a group prefix and an experiment suffix, denoting the group-experiment pair. A green rectangle indicates that a measurement protocol was conducted."}
+library(ggplot2)
+library(tibble)
+library(tidyr)
+library(dplyr)
+t1_df = read.csv("../Data/Phenotype/Capitalize B1K data_Tier 1-Tier 2_PSI_updated/Merged_file_Tier1_Enviro.csv")
+trait_groups = read.csv("../Figures/Supplements/trait_groups.csv")
+
+
+long <- t1_df %>%
+  mutate(ExpID = substring(ID,1,1)) %>%
+  select(-c(ID,colnames(t1_df)[126:141])) %>%
+  pivot_longer(cols=colnames(t1_df)[5:125],names_to = "Trait",values_to="Value") %>%
+  filter(!is.na(Value)) %>%
+  mutate(Group=trait_groups$Group[match(Trait,trait_groups$Trait)])
+
+long$Group[long$Group=="TCI"]="IR"
+
+sum_df <- long %>%
+  group_by(ExpID,Group) %>%
+  summarise(n_dat=length(unique(DAT)))
+
+plot_df <- long %>%
+  select(ExpID,DAT,Group) %>%
+  distinct(.keep_all = T) %>%
+  mutate(plot_ID = paste0(Group,"-Exp",ExpID), vec = 1)
+  
+plot_mat <- plot_df %>%
+  select(plot_ID,DAT,vec) %>%
+  pivot_wider(names_from = DAT,id_cols = plot_ID,values_from = vec) 
+
+plot_mat[is.na(plot_mat)]=0
+plot_df2 <- plot_mat %>%
+  pivot_longer(cols = -plot_ID,names_to= "DAT",values_to = "Value")
+
+plot_ID_levels=c()
+k=1
+for(i in c("CC","HL.LL","HL","CL","VNIR","IR","RGB","SW","H")){
+  for(j in 1:3){
+      plot_ID_levels[k]=paste0(i,"-Exp",j)
+      k=k+1
+  }
+}
+
+
+ggplot(plot_df2,aes(y=factor(plot_ID,levels=plot_ID_levels),x=factor(DAT,levels = seq(4,43,1)),fill = Value)) + 
+  geom_tile(color="black",linewidth = .2) +
+  scale_fill_gradient(low="darkgray",high="green") +
+  labs(y="Trait group at experiment",
+       x="Days after transplant") +
+  theme(legend.position = "none",
+        axis.text.x = element_text(size=7,
+                                   vjust = 1,
+                                   hjust = 1,
+                                   angle=45),
+        axis.text.y = element_text(size = 7)) +
+  geom_hline(yintercept = seq(3.5,27,3))
+
+#ggsave("../Figures/MeasurementInstancesFinal.png",device="png")
+```
+
+\newpage
+
+```{r kinship,echo=FALSE,warning=FALSE,message=FALSE, fig.width=6, fig.height=6, fig.dpi=3000,fig.cap = "**Kinship between 340 B1K accessions** Relatedness is indicated in red. Above the heatmap columns, a dendrogram of a hierarchical clustering is plotted. The clustering is calculated using hclust in r."}
+
+library(ComplexHeatmap)
+library(circlize)
+
+GRM=read.csv("../Data/Genotype/B1K_GRM_red.csv",row.names = 1)
+
+data <- t(apply(as.matrix(GRM), 1, function(x) (x - min(x)) / (max(x) - min(x))))
+
+
+hc <- hclust(dist(data))
+
+
+heatmap <- Heatmap(
+  data,
+  name = "Relatedness",                 # Legend title
+  col = colorRamp2(c(0,1), c("white", "red")), # Color scale
+  show_row_names = F,               # Display row names (genes)
+  show_column_names = T,            # Display column names (samples)
+  cluster_rows = as.dendrogram(hc),# Add row dendrogram
+  show_row_dend = F,
+  cluster_columns =  as.dendrogram(hc),              # Add column dendrogram
+  row_title = "Genotype",                 # Title for rows
+  column_title = "Genotype",            # Title for columns
+  heatmap_legend_param = list(         # Customize the legend
+    title = "Relatedness",
+    at = c(0 , 1),
+    labels = c("Low", "High")
+  ),
+  column_names_rot = 90,
+  column_names_gp = gpar(fontsize=1)
+)
+
+draw(heatmap)
+```
+
+![LD for maker pairs on five different MAF windows. The dotted magenta line indicates the background LD as defined in Materials and Methods. Best fits for Hill and Weir model are shown as dashed lines and plotted for 100000 distance values equally spaced on the x-axis.](../Supplements/LD_decay_figure_new.png)
+  
+\newpage
+
+```{r HeritabilityHSR,echo=FALSE,warning=FALSE,message=FALSE, fig.width=6, fig.height=6, fig.cap = "**Heritability estimates for HSR-data for six measured time points.** The measured wavelenghts are binned and color coded based on their length."}
+
+wavelength_to_rgb <- function(wavelength) {
+  if (wavelength < 380 | wavelength > 700) {
+    if(wavelength<380){
+      return("#CF9FFF")
+    }
+    else{
+      return("#8B0000")
+    }
+    return(NA)  # Out of visible spectrum
+  }
+  
+  gamma <- 0.8
+  intensity_max <- 255
+  R <- G <- B <- 0
+
+  if (wavelength >= 380 & wavelength < 440) {
+    R <- -(wavelength - 440) / (440 - 380)
+    G <- 0
+    B <- 1
+  } else if (wavelength >= 440 & wavelength < 490) {
+    R <- 0
+    G <- (wavelength - 440) / (490 - 440)
+    B <- 1
+  } else if (wavelength >= 490 & wavelength < 510) {
+    R <- 0
+    G <- 1
+    B <- -(wavelength - 510) / (510 - 490)
+  } else if (wavelength >= 510 & wavelength < 580) {
+    R <- (wavelength - 510) / (580 - 510)
+    G <- 1
+    B <- 0
+  } else if (wavelength >= 580 & wavelength < 645) {
+    R <- 1
+    G <- -(wavelength - 645) / (645 - 580)
+    B <- 0
+  } else if (wavelength >= 645 & wavelength <= 700) {
+    R <- 1
+    G <- 0
+    B <- 0
+  }
+  
+  # Adjust intensity near the edges of the visible spectrum
+  if (wavelength >= 380 & wavelength < 420) {
+    factor <- 0.3 + 0.7 * (wavelength - 380) / (420 - 380)
+  } else if (wavelength >= 645 & wavelength <= 700) {
+    factor <- 0.3 + 0.7 * (700 - wavelength) / (700 - 645)
+  } else {
+    factor <- 1
+  }
+  
+  R <- round(intensity_max * (R * factor)^gamma)
+  G <- round(intensity_max * (G * factor)^gamma)
+  B <- round(intensity_max * (B * factor)^gamma)
+  
+  rgb(R, G, B, maxColorValue = 255)
+}
+
+# Example usage:
+# wavelength_to_rgb(550)  # Should return a greenish color (around 550 nm)
+
+Var_comp_frame_HS <- read.csv("../Data/Generated/Heritability/HSR_h2.csv",row.names = 1)
+
+Var_comp_frame_HS <- Var_comp_frame_HS %>%
+  mutate(WL=as.numeric(sub("VNIR_Plant_Spectrum_X","",Trait)))
+
+
+
+
+
+bins = cut(Var_comp_frame_HS$WL,breaks = 10)
+plot_df <- Var_comp_frame_HS %>%
+  dplyr::select(DAT,WL,h2) %>%
+  mutate(BIN = bins)
+
+bin_centers = gsub("]","",gsub("\\(","",unique(bins)))
+
+center <- function(term){
+  left=sub(",.+","",term)
+  right=sub(".+?,","",term)
+  return((as.numeric(right)+as.numeric(left))/2)
+}
+center_v = Vectorize(center)
+bin_centers = center_v(bin_centers)
+
+
+wavelength_to_rgb_v = Vectorize(wavelength_to_rgb)
+bin_colors = wavelength_to_rgb_v(bin_centers)
+
+ggplot(plot_df,aes(x=as.factor(DAT),y=as.numeric(h2),fill=as.factor(BIN)))+
+  geom_boxplot() +
+  #scale_fill_discrete(name="Wavelength[nm]") +
+  scale_fill_manual(name="Wavelength [nm]",values = as.vector(bin_colors))+#,breaks=as.vector(unique(bins))) +
+  labs(x="DAT",
+       y= expression(italic(h)^2)) +
+  theme_linedraw()
+ggsave("../Figures/HSR_heritability_large_recolored.png",device=png,width = 10,height=8,dpi=1200)
+```
+
+```{r VarCompPartitionsThroughTime,echo=FALSE,warning=FALSE,message=FALSE,fig.height=12,fig.width=8, fig.cap = "**Relative contribution of variance components to phenotypic variance** (a) The estimates are averaged over all models evaluated at each time point. (b) The coefficient of variation is caluculated for every considered source of variation, using the mean phenotypic value at each timepoint for PH (RGB1_Plant_Avg_HEIGHT_MM). (c) The values calculated in (b) averaged over all traits."}
+library(cowplot)
+Var_comp_frame = read.csv("../Data/Generated/Heritability/nonHSR_h2.csv",row.names = 1)
+
+Var_comp_frame$Ptot = rowSums(Var_comp_frame[,3:7])
+
+plot_df = Var_comp_frame %>%
+  mutate(relativeGvar = Gvar/Ptot,
+         relativeEvar = Expvar/Ptot,
+         relativeRepvar = Repvar/Ptot,
+         relativeGxEvar = GxEvar/Ptot,
+         relativeResvar = evar/Ptot,
+         P_CoV = Ptot/abs(pheno_mean),
+         G_CoV = Gvar/abs(pheno_mean),
+         E_CoV = Expvar/abs(pheno_mean),
+         Rep_CoV = Repvar/abs(pheno_mean),
+         GxE_CoV = GxEvar/abs(pheno_mean),
+         e_CoV = evar/abs(pheno_mean))
+
+
+violin_plot_df = plot_df %>%
+  filter(DAT %in% c(10,20,30,40)) %>%
+  dplyr::select(c(DAT,Trait,P_CoV,G_CoV,E_CoV,Rep_CoV,GxE_CoV,e_CoV)) %>%
+  pivot_longer(cols = c(P_CoV,G_CoV,E_CoV,Rep_CoV,GxE_CoV,e_CoV),
+               names_to = "Source",
+               values_to = "Value")
+
+height_plot_df = plot_df %>%
+  filter(Trait %in% "RGB1_Plant_Avg_HEIGHT_MM")%>%
+  dplyr::select(c(DAT,P_CoV,G_CoV,E_CoV,Rep_CoV,GxE_CoV,e_CoV)) %>%
+  pivot_longer(cols = c(P_CoV,G_CoV,E_CoV,Rep_CoV,GxE_CoV,e_CoV),
+               names_to = "Source",
+               values_to = "Value")
+
+p2 <- ggplot(height_plot_df) +
+  geom_line(aes(x=DAT,y=Value,color=Source)) + 
+  scale_color_manual(values=c("#008749","#008779","#0FC5E3","#1E5067","#99b898","#141E26"),
+                     breaks=c("P_CoV","G_CoV","E_CoV","Rep_CoV","GxE_CoV","e_CoV")) +
+  theme_linedraw() +
+  labs(y = "Coefficient of Variation",subtitle="B")+
+  theme(legend.position = "None",
+        legend.title = element_blank())
+  
+
+p3 <- ggplot(plot_df) +
+  geom_smooth(aes(x = DAT,y = P_CoV, color = "Pvar")) +
+  geom_smooth(aes(x = DAT,y = G_CoV, color = "Gvar")) + 
+  geom_smooth(aes(x = DAT,y = E_CoV, color = "Evar")) +
+  geom_smooth(aes(x=DAT,y=Rep_CoV,color = "Repvar")) +
+  geom_smooth(aes(x=DAT,y=GxE_CoV,color = "GxEvar")) +
+  geom_smooth(aes(x = DAT,y = e_CoV, color = "evar")) +
+  scale_color_manual(values=c("#008749","#008779","#0FC5E3","#1E5067","#99b898","#141E26"),
+                     breaks=c("Pvar","Gvar","Evar","Repvar","GxEvar","evar"))+
+  theme_linedraw() +
+  labs(y = "Coefficient of Variation",subtitle="C")+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+p1 <- ggplot(plot_df)+
+  geom_smooth(aes(x=DAT,y=relativeGvar,color = "Gvar"),) +
+  geom_smooth(aes(x=DAT,y=relativeEvar,color= "Evar")) +
+  geom_smooth(aes(x=DAT,y=relativeRepvar,color = "Repvar")) +
+  geom_smooth(aes(x=DAT,y=relativeGxEvar,color = "GxEvar")) +
+  geom_smooth(aes(x=DAT,y=relativeResvar,color = "evar")) +
+  scale_color_manual(values=c("#008779","#0FC5E3","#008749","#1E5067","#99b898","#141E26"),
+                     breaks=c("Gvar","Evar","Pvar","Repvar","GxEvar","evar"))+
+  theme_linedraw() +
+  labs(y = "Proportion of Pvar",subtitle = "A")+
+  theme(legend.position = "none",
+        legend.title = element_blank())
+
+plot_grid(p1,p2,p3,align="v",ncol = 1,rel_heights = c(0.5,0.5,0.5),label_fontface = "bold",scale=)
+```
+
+```{r HeritabilityCC,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for CC traits through time.**"}
+
+Var_comp_frame <- read.csv("../Data/Generated/Heritability/nonHSR_h2.csv",row.names = 1)
+
+Var_comp_frame$Group = trait_groups$Group[match(Var_comp_frame$Trait,trait_groups$Trait)]
+
+Var_comp_frame$Trait = sub(".+_Plant_","",Var_comp_frame$Trait)
+
+groups_ordered=c("CC","HL.LL","HL","CL","VNIR","TCI","RGB","SW","H")
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[1])
+
+Var_comp_frame_t$Trait = sub("ChlCont_","",Var_comp_frame_t$Trait)
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point() +
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r HeritabilityHL1,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for HL.LL traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[2])
+
+
+
+Var_comp_frame_t$Trait = sub("HL.LL_","",Var_comp_frame_t$Trait)
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point() +
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r HeritabilityHL2,echo=FALSE,warning=FALSE,message=FALSE,,fig.height=6,fig.width=8, fig.cap= "**Heritability estimates for HL traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[3])
+
+Var_comp_frame_t$Trait = sub("HL.Ind_","",Var_comp_frame_t$Trait)
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point()+
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+```{r HeritabilityCL,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for CL traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[4])
+Var_comp_frame_t$Trait = sub("CL.Ind_","",Var_comp_frame_t$Trait)
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point()+
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r HeritabilityVNIR,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for VNIR traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[5])
+
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point()+
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r HeritabilityIR,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for IR traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[6])
+
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point()+
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r HeritabilityRGB,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for RGB traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[7])
+
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point()+
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r HeritabilitySW,echo=FALSE,warning=FALSE,message=FALSE,fig.height=6,fig.width=8, fig.cap = "**Heritability estimates for SW traits through time.**"}
+
+Var_comp_frame_t <- Var_comp_frame %>%
+  filter(Group==groups_ordered[8])
+
+ggplot(Var_comp_frame_t,aes(x=DAT,y=h2,color=Trait))+
+  geom_line() +
+  geom_point()+
+  theme_linedraw() +
+  labs(y = expression(italic(h)^2))+
+  theme(legend.position = "bottom",
+        legend.title = element_blank())
+
+```
+
+
+
+```{r chromosome association enrichment,echo=FALSE,warning=FALSE,message=FALSE,fig.height=7,fig.width=7, fig.cap = "**Enrichment of associations per chromosome-group pair** Standardized residuals of a chi^2-test for homogeneity of the distribution of associated SNP. P-values for chi^2-test can be found in STab.3"}
+group_enrichment_tab=read.csv("../Supplements/assoc_chrom_enrichment.csv")
+
+
+ggplot(group_enrichment_tab,aes(x=Chrom,y = Group,fill=as.numeric(stdRes))) +
+  geom_tile(color="black") +
+  geom_text(aes(label=round(as.numeric(stdRes),2)),size = 3) +
+  scale_fill_gradient2(name="Standardized residual",low="navyblue",mid="white",high="orange")+
+  scale_x_continuous("Chromosome",breaks=seq(1,7,1))+
+  labs(x="Chromosome") +
+  theme_linedraw()+
+  theme(legend.position = "bottom")
+```
+
+
+
+```{r MarkerStability,echo=FALSE,warning=FALSE,message=FALSE,fig.height=7,fig.width=6, fig.cap = "**Marker stability for groups with different measurement frequencies.**"}
+library(scales)
+group_levels = c("CC","HL.LL","HL","CL","VNIR","IR","RGB","H")
+group_colors = setNames(hue_pal()(length(group_levels)), group_levels)
+perc_mat = read.csv("../Supplements/percMat_stability.csv")
+
+
+
+new_labels=c("Weekly", "Alternate days", "Daily")
+
+perc_mat$TP_class[perc_mat$TP_class=="Rare"] = new_labels[1]
+perc_mat$TP_class[perc_mat$TP_class=="Moderate"] = new_labels[2]
+perc_mat$TP_class[perc_mat$TP_class=="Frequent"] =  new_labels[3]
+  
+perc_mat$TP_class = factor(perc_mat$TP_class,levels=new_labels)
+trait_groups = read.csv("../Figures/Supplements/trait_groups.csv")
+
+trait_groups$Group[trait_groups$Group=="TCI"] = "IR"
+
+perc_mat <- perc_mat%>%
+  mutate(Group = trait_groups$Group[match(perc_mat$Trait,trait_groups$Trait)]) %>%
+  filter(Group != "SW")
+
+
+p2<-ggplot(perc_mat,aes(x=bin-0.5,fill=factor(Group,levels=group_levels))) +
+  geom_bar(stat="count",position=position_dodge2(preserve = "single",width = 3)) +
+  scale_y_continuous(name="Number of associations",
+                     transform = "log1p",
+                     breaks=c(0,1,10,100,1000,10000,100000,1000000),
+                     labels=c(0,1,10,100,1000,10000,100000,1000000)) +
+  scale_x_continuous(name="Proportion of measured time points",breaks=seq(0,20,1), labels=seq(0,100,5)) +
+  scale_fill_manual(name="Group",values=group_colors) +
+  facet_wrap(~TP_class,strip.position = "left",nrow =3) +
+  theme_linedraw()+
+  theme(legend.position="bottom",
+        plot.tag = element_text(),
+        axis.text.x = element_text(size=7),
+        axis.text.y = element_text(size=7),
+        strip.background = element_rect(fill="lightgrey"),
+        strip.text = element_text(color="black"))
+
+p2
+```
+
+
+
+```{r pSNP1 effect, echo=FALSE,warning=FALSE, message=FALSE,fig.height=8,fig.width=7, fig.cap = "**Effect of allele state in pSNP1** Normalized genomic BLUP predictions in associated traits between lines with differing allele states in pSNP1"}
+
+all_assoc = read.csv("../Data/Generated/significant_associations.csv")
+blups <- read.csv("../Data/Generated/PhenotypeProcessing/BLUEs_normalized.csv")
+geno <- read.csv("../Data/Genotype/B1K_red_num.txt",row.names = 1)
+sites <- colnames(geno)
+taxa <- rownames(geno)
+
+snp = "chr4H_632274504"
+snp_name="pSNP1"
+createTraitcomparisionPlots <- function(snp,snp_name){
+  # find associated traits
+  traits = all_assoc %>%
+    filter(SNP==snp) %>%
+    dplyr::select(DAT,Trait) %>%
+    distinct(.keep_all = T)
+  
+  # select the genotype of the SNP
+  geno_at_snp=data.frame(Genotype=taxa,alleleState=geno[,snp])
+  
+  # filter the unobserved genotypes
+  filt_geno_at_snp = geno_at_snp %>%
+    filter(Genotype %in% unique(blups$Genotype))
+  colnames(filt_geno_at_snp)[2] ="AS"
+  
+  # filter the blups
+  relevant_blups <- blups %>%
+    filter(Trait %in% traits$Trait & DAT %in% traits$DAT) %>%
+    mutate(Trait=sub("FC1_Plant_","",Trait)) %>%
+    filter(!Trait %in% c("SC_Plant_Weight"))
+  
+  # assign allele state as factor
+  relevant_blups$Allele_state = as.factor(filt_geno_at_snp$AS[match(relevant_blups$Genotype,filt_geno_at_snp$Genotype)])
+
+  stateNames = c("Homozygotic minor","Heterozygotic","Homozygotic major")
+  
+  relevant_blups <- relevant_blups %>%
+    filter(!is.na(Allele_state)) %>%
+    group_by(Trait,DAT) %>%
+    mutate(NormValue = sym_min_max_scale(Value))
+  
+  
+  relevant_blups$StateName="Homozygotic major"
+  relevant_blups$StateName[relevant_blups$Allele_state==0] = stateNames[1]
+  relevant_blups$StateName[relevant_blups$Allele_state==1] = stateNames[2]
+  
+  comparisons_list <- list(
+    list(c(stateNames[0], stateNames[1])), 
+    list(c(stateNames[1], stateNames[2])), 
+    list(c(stateNames[0], stateNames[2]))
+  )
+  fake_x = seq(1,length(unique(relevant_blups$Trait)),1)
+  
+  
+  ff=T
+  for(trait in unique(relevant_blups$Trait)){
+    test_blups <- relevant_blups %>%
+      filter(Trait==trait)
+    tukey = TukeyHSD(aov(NormValue~StateName,data=test_blups))
+    temp = data.frame(Comparison=rownames(tukey$StateName),Diff =tukey$StateName[,1],p_value = tukey$StateName[,4])
+    temp$Trait = trait
+    rownames(temp)=NULL
+    if(ff){
+      stat_df = temp
+      ff=F
+    }else{
+      stat_df = rbind(stat_df,temp)
+    }
+  }
+
+  p <- ggplot(relevant_blups,aes(x=Trait,y=NormValue,fill=StateName))+
+    geom_boxplot() +
+    coord_flip() +
+    scale_fill_discrete(name=paste0("State of ",snp_name))+
+    labs(x = "Traits",
+         y = "normalized BLUE of genotypes") +
+    theme_linedraw() 
+  return(list(p,relevant_blups,stat_df))
+}
+sym_min_max_scale <- function(x){
+  return(x/max(abs(x)))
+}
+
+
+pSNP1 = "chr4H_632274504"
+res=createTraitcomparisionPlots(pSNP1,"pSNP1")
+
+res[[1]]
+```
+
+
+
+```{r pSNP2 effect, echo=FALSE,warning=FALSE, message=FALSE,fig.height=8,fig.width=7, fig.cap = "**Effect of allele state in pSNP2** Normalized genomic BLUP predictions in associated traits between lines with differing allele states in pSNP2"}
+
+pSNP2 = "chr2H_704876309"
+res=createTraitcomparisionPlots(pSNP2,"pSNP2")
+res[[1]]
+```
+
+
+
+```{r pSNP3 effect, echo=FALSE,warning=FALSE, message=FALSE,fig.height=8,fig.width=7, fig.cap = "**Effect of allele state in pSNP3** Normalized genomic BLUP predictions in associated traits between lines with differing allele states in pSNP3"}
+pSNP3 = "chr1H_349277204"
+res=createTraitcomparisionPlots(pSNP3,"pSNP3")
+res[[1]]
+```
+
+
+
+```{r Time point specific GP, echo=FALSE,warning=FALSE, message=FALSE,fig.height=8,fig.width=7, fig.cap = "**Time specific genomic prediction performance** GP accuracy for two yield-related traits at 5 time points."}
+
+plotDF = read.csv("../Figures/GP_accuracy_data.csv",row.names = 1)
+
+h2_df = read.csv("../Data/Generated/Heritability/nonHSR_h2.csv",row.names = 1)
+
+scenarios = c(paste(seq(15,43,7),c("RGB1_Plant_Avg_HEIGHT_MM"),sep = "_"),
+              paste(seq(14,42,7),c("VNIR_Plant_NDVI.avg"),sep = "_"))
+
+h2_df = h2_df[paste(h2_df$DAT,h2_df$Trait,sep="_")%in%scenarios,]
+
+colnames(h2_df)[2] = "Dat"
+h2_df$Dat[h2_df$Trait == "RGB1_Plant_Avg_HEIGHT_MM"] = h2_df$Dat[h2_df$Trait == "RGB1_Plant_Avg_HEIGHT_MM"] - 1 
+
+h2_df$xpos <- -Inf  # Left side
+h2_df$ypos <- Inf   # Top side
+
+
+
+ggplot(data = plotDF,aes(x= MFE,y = CorrectedPA,fill=factor(Model,levels = c("GBLUP","HBLUP","GHBLUP","MegaLMM","MegaLMM_CV1")))) +
+  geom_violin() +
+  facet_grid(Dat~Trait) +
+  geom_violin (scale="width")+
+  geom_hline(yintercept = 0,linetype = "dotted")+
+  geom_boxplot(notch = F,
+               width = 0.1,
+               position = position_dodge(width=.9)) +
+  labs(fill='Model',y = "Corrected prediction accuracy",x="Marker based covariates included.") +
+  theme_linedraw() +
+  scale_fill_manual(values = c("#e02b35","#f0c571","#59a89c","#a559aa","#cecece"),breaks=c("GBLUP","HBLUP","GHBLUP","MegaLMM","MegaLMM_CV1")) +
+  geom_text(
+    data = h2_df,
+    aes(x = 1, y = 0.6, label = parse(text=paste("h^2:",round(h2,2)))),
+    inherit.aes = F,
+    hjust = 1,  # Nudge left
+    vjust = 0,   # Nudge up
+    color = "black",
+    fontface = "bold"
+  )+theme(strip.background = element_rect(fill="grey"),
+        strip.text = element_text(color="black"))
+
+```
+
+
+
+```{r Time point specific GP improvement, echo=FALSE,warning=FALSE, message=FALSE,fig.height=8,fig.width=7, fig.cap = "**Genomic prediction performance improvement** Improvement of prediction accuracy observed after inclusion of marker based covariates. Improvement was calculated as the symmetric mean absolute percentage error and averaged over 50 validation runs."}
+
+cat_long=read.csv("../Data/Generated/GenomicPrediction/All_accuracies.csv",row.names = 1)
+cat_long = read.csv("../Figures/GP_accuracy_data.csv",row.names = 1)
+test_frame <- cat_long %>%
+  group_by(Repetition,Trait,Dat,Model) %>%
+  #mutate(n_FE_adj = n_FE - nr_redM) %>%
+  summarize(rel_improvement = (CorrectedPA[MFE] - CorrectedPA[!MFE])/ abs(CorrectedPA[!MFE]),
+            sym_change = (CorrectedPA[MFE] - CorrectedPA[!MFE])/ ((abs(CorrectedPA[MFE])+abs(CorrectedPA[!MFE]))/2))%>%
+  group_by(Trait,Dat,Model) %>%
+  summarise(rel_imp_mean = median(sym_change,na.rm=T),
+            rel_imp_sd = sd(sym_change,na.rm=T))
+
+
+
+test_frame[test_frame$Trait == "RGB1_Plant_Avg_HEIGHT_MM",]$Trait = "Plant Height"
+test_frame[test_frame$Trait == "VNIR_Plant_NDVI.avg",]$Trait = "NDVI"
+
+test_frame = test_frame[test_frame$Model != "MegaLMM_CV1",]
+
+ggplot(test_frame) +
+  geom_line(aes(x=as.numeric(Dat),y=rel_imp_mean, color=Model)) +
+  geom_errorbar(aes(x=as.numeric(Dat),ymin = rel_imp_mean - rel_imp_sd,ymax=rel_imp_mean+rel_imp_sd,color = Model,width = 1))+
+  scale_x_continuous(name = "Days after transplant",breaks = seq(14,42,7)) +
+  scale_y_continuous(name ="Relative improvement",labels = scales::percent)+
+  geom_hline(yintercept = 0,linetype = "dashed",color="grey")+
+  facet_wrap(~factor(Trait,levels=c("Plant Height","NDVI")),scales = "fixed",nrow=2,ncol=2) +
+  theme_linedraw() +
+  theme(strip.background = element_rect(fill="grey"),
+        strip.text = element_text(color="black"))
+  
+  
+```
+
+
+\newpage
+
+```{r trait_groups1,echo=FALSE,warning=FALSE,message=FALSE, fig.width=6, fig.height=6, fig.dpi=3000,tab.cap = "**Group assignment of all recorded traits.** Column names indicate the resspective group, while entries are the assigned traits."}
+library(knitr)
+groups=read.csv("../Figures/Supplements/trait_groups.csv")
+t = matrix(NA,42,9)
+k=1
+options(knitr.kable.NA = '')
+for(group in c("CC","HL.LL","HL","CL","VNIR","TCI","RGB","SW","H")){
+  temp=groups%>%filter(Group==group)
+  t[1:nrow(temp),k]=sub(".+_Plant_","",temp$Trait)
+  k=k+1
+}
+colnames(t)=c("CC","HL.LL","HL","CL","VNIR","IR","RGB","SW","H")
+kable(t[,c(2,3,4,7)],caption="**Group assignment (1/2) of all recorded traits.** Column names indicate the respective group, while entries are the assigned traits.")
+```
+
+\newpage
+
+```{r trait_groups2,echo=FALSE,warning=FALSE,message=FALSE, fig.width=6, fig.height=6, fig.dpi=3000,tab.cap = "**Group assignment of all recorded traits.** Column names indicate the resspective group, while entries are the assigned traits."}
+library(knitr)
+
+kable(t[1:6,c(1,5,6,8,9)],caption="**Group assignment(1/2) of all recorded traits.** Column names indicate the respective group, while entries are the assigned traits.")
+```
+
+\newpage
+
+```{r chrom_enrichment,echo=FALSE,warning=FALSE,message=FALSE, fig.width=6, fig.height=6, fig.dpi=3000,tab.cap = "**Chi^2-test for homogeneous distribution.** Tests the distribution of the set of associated SNP across all chromosomes. The alternative hypothesis is that there is no difference in number of associated SNP between chromosomes"}
+library(knitr)
+
+chrom_enrichment_pvalues = read.csv("../Supplements/chisq_chrom_enrich_pvalues.csv")
+chrom_enrichment_pvalues$chisq.p = as.character(signif(chrom_enrichment_pvalues$chisq.p,3))
+colnames(chrom_enrichment_pvalues) = c("Trait Group","p-value","Number of associated SNP")
+
+kable(chrom_enrichment_pvalues,caption="**Chi^2-test for homogeneous distribution.** Tests the  distribution of the set of associated SNP across all chromosomes. The alternative hypothesis is that there is no difference in number of associated SNP between chromosomes.")
+```
+
+\newpage
+
+```{r t-testGP,echo=FALSE,warning=FALSE,message=FALSE,fig.height=8,fig.width=6}
+t_test_results = read.csv("../Supplements/MFE_significance_testing.csv")
+
+colnames(t_test_results)[c(3,4,5)]=c("Model","Statistic","p_value")
+
+t_test_results$p_value = as.character(signif(t_test_results$p_value,3))
+t_test_results$Statistic = round(t_test_results$Statistic,3)
+#t_test_results$Model = sub("_Accuracy","",t_test_results$Model)
+
+t_test_results = t_test_results[order(t_test_results$Trait,t_test_results$DAT),]
+
+
+
+kable(t_test_results[1:ncol(t_test_results)],format = "markdown", digits = 32,caption="**Improvement by implementing MFE** Paired t-test results of changes in prediction accuracy between models with and without marker fixed effects.")
+
+```
+
+\newpage
+
+```{r t-FE_table,echo=FALSE,warning=FALSE,message=FALSE,fig.height=8,fig.width=6}
+library(stringr)
+All_fe = read.csv("../Supplements/FE_average_effect_sizes_table.csv")
+
+remap = read.csv("../Data/Genotype/B1K_SNP_remap.csv",row.names = 1)
+relevant_pos = remap[match(All_fe$EffectTerm,remap$SNP),]
+
+table = cbind(relevant_pos%>%dplyr::select(Chromosome,new_position),All_fe)
+
+# summary$SNPs=unlist(lapply(X = summary$SNPs,cut_marker_name))
+table$Trait[table$Trait=="RGB1_Plant_Avg_HEIGHT_MM"] = "Plant height"
+table$Trait[table$Trait=="VNIR_Plant_NDVI.avg"] = "NDVI"
+
+colnames(table)[c(1,2)] = c("Chrom","Pos")
+
+rownames(table) =NULL
+kable(table[,-3],format = "markdown", digits = 3,caption="**Fixed effect coefficient averages across models.**")
+
+```
+
+\newpage
+
+### Supplementary Section 1: GO-enrichment in regions around SNP of interest
+
+#### pSNP2
+For pSNP2, a total of 72 candidate genes were identified within LD-distance. For these, GO terms relating to \textit{ribosome assembly} (GO:0042255, $p=7.8\times10^{-3}$), \textit{protein ubiquination} (GO:0016567, $p=1.2\times10^{-3}$), \textit{translation} (GO:0006412, $p=5.1\times10^{-3}$), and post-transcriptional regulation of expression like \textit{enzyme binding} (GO:0019899, $p=2.5\times10^{-3}$) and \textit{enzyme regulator activity} (GO:0030234, $p=5.1\times10^{-4}$) were significantly enriched. 
+
+#### pSNP3
+For pSNP3 only a single annotatated gene for a zinc finger CCCH domain-containing protein 19-like (\textit{LOC123434274}) was found within LD-decay distance. Considering the two neighboring markers are within LD-decay distance, yet assuming a longer LD-decay than the estimated $\sim30kb$, we investigated a $1Mb$ genomic region centered on the marker. By doing so, we identified five additional genes: a transmembrane and coiled-coil domain-containing protein 4-like (\textit{LOC123410405}), two serine proteases EDA2 (\textit{LOC123434300}, \textit{LOC123434326}), a CDPK-related kinase 3-like (\textit{LOC123434352}), and a uncharacterized gene (\textit{LOC123434258}), showing no sequence homology to any known genes within the NCBI taxonomy.
+
+#### ph-1-{1-10}
+This region, extending from 128.6 Mb to 140.8 Mb on chromosome 1H exceeds the corresponding estimated LD-decay (\textit{i.e.,}$\sim1.29$ Mb), indicating either locally increased LD-decay or potential structural variation within the population on chromosome 1H. Within this range there are 3888 candidate genes. In the biological process domain, the four most significantly enriched GO-terms for this set of genes out of a total of 143 enriched terms were all related to biogenesis and cell replication, such as \textit{cellular component organization} (GO:0016043, $p=4.2\times10^{-4}$), \textit{protein-containing complex organization} (GO:0043933, $p=4.2\times10^{-4}$), \textit{microtubule cytoskeleton organization} (GO:0000226, $p=5.3\times10^{-4}$), and nuclear DNA replication (GO:0033260, $p=7.6\times10^{-4}$). Additionally, in the cellular component domain, a broad spectrum of 31 terms were enriched, with \textit{chromosome} (GO:0005694, $p=9.0\times10^{-4}$), its child-terms \textit{chromatin} (GO:0000785, $p=1.3\times10^{-3}$) and \textit{nucleosome} (GO:0000786, $p=6.3\times10^{-4}$), \textit{microtubule organizing center} (GO:0005815, $p=1.2\times10^{-2}$), and \textit{vesicle} (GO:0031982, $p=1.2\times10^{-2}$) among the most significant.
+
+#### PH early development
+Additional variants affecting early development were identified on chromosomes 1H (ph-1-11), 2H (ph-3-2), 5H (ph-5-1), and 7H (ph-7-2). For these we consider a LD-window according to their MAF bin for candidate gene inference (see \textit{Materials \& Methods}). Candidate genes around these markers showed enrichment in GO terms cell division (GO:0051301, $p=4.2\times10^{-2}$), plant-type cell wall organization or biosynthesis (GO:0071669, $p=2.7\times10^{-3}$), and organ growth (GO:0035265, $p=4.7\times10^{-2}$). Specifically, we identified \textit{LOC123436626} within this set, predicted to encode a cellulose synthase.
+
+#### ph-2-4
+For this marker, the set of genes was significantly enriched in GO terms clustering around \textit{cell wall modification} (GO:0042545, $p=2.7\times10^{-4}$) and \textit{developmental cell growth} (GO:0048588, $p=1.7\times10^{-2}$). Excluding candidate genes of this marker, the set of genes found through associations in the intermediate development period was most strongly enriched for GO terms \textit{cellulose catabolic process}  (GO:0030245 , $p=4.7\times10^{-3}$),  \textit{intracellular signalling cassette}  (GO:0141124 , $p=1.5\times10^{-3}$), and  \textit{endoplasmatic reticulum organization}  (GO:0007029 , $p=1.0\times10^{-2}$).
+
+#### Intermediate development
+For these, GO-terms clustering around \textit{cell wall biogenesis} (GO:0042546, $p=2.7\times10^{-3}$) and \textit{developmental cell growth} (GO:0048588, $p=4.8\times10^{-2}$) were significantly enriched. Additionally, in this developmental stage, plant-plant interactions seem to gain relevance, as several terms clustering around \textit{response to other organism} (GO:0051707, $p=6.0\times10^{-4}$), such as \textit{response to external biotic stimulus} (GO:0043207, $p=6.0\times10^{-4}$) and \textit{defense response} (GO:0006952, $p=1.2\times10^{-2}$) were found enriched.
+
+### Supplementary Section 2: MegaLMM parameterization
+
+```{r MegaLMM paramterization,echo=T,warning=FALSE,message=FALSE,}
+library(MegaLMM)
+run_parameters = MegaLMM_control(
+    h2_divisions = 20, 
+    # Each variance component is allowed to explain between 0% and 100% of the
+    # total variation. How many segments should the range [0,100) be divided 
+    # into for each random effect?
+    burn = 1000,  
+    # number of burn in samples before saving posterior samples.
+    thin = 2, #,
+    # during sampling, we'll save every 2nd sample to the posterior database.
+    K = 100 # number of factors.
+)
+  Lambda_prior = list(
+    sampler = sample_Lambda_prec_horseshoe, 
+    # function that implements the horseshoe-based Lambda prior 
+    # described in Runcie et al 2020. 
+    #See code to see requirements for this function.
+    # other options are:
+    # ?sample_Lambda_prec_ARD,
+    # ?sample_Lambda_prec_BayesC
+    prop_0 = 0.1,    
+    # prior guess at the number of non-zero loadings in the first and most important factor
+    delta = list(shape = 3, scale = 1),    
+    # parameters of the gamma distribution giving the expected change 
+    # in proportion of non-zero loadings in each consecutive factor
+    delta_iterations_factor = 100   
+    # parameter that affects mixing of the MCMC sampler. This value is generally fine.
+  )
+  
+  priors = MegaLMM_priors(
+    tot_Y_var = list(V = 0.5,   nu = 5),      
+    # Prior variance of trait residuals after accounting for fixed effects and factors
+    # See MCMCglmm for meaning of V and nu
+    tot_F_var = list(V = 18/20, nu = 20),     
+    # Prior variance of factor traits. This is included to improve MCMC mixing, 
+    # but can be turned off by setting nu very large
+    h2_priors_resids_fun = function(h2s,n)  1,  
+    # Function that returns the prior density for any value of the h2s vector 
+    # (ie the vector of random effect proportional variances across all random effects. 
+    # 1 means constant prior. 
+    # n is the number of h2 divisions above (here=20)
+    # 1-n*sum(h2s)/n linearly interpolates between 1 and 0, 
+    # giving more weight to lower values
+    h2_priors_factors_fun = function(h2s,n) 1, 
+    # See above. 
+    # sum(h2s) linearly interpolates between 0 and 1,
+    # giving more weight to higher values
+    # Another choice is one that gives 50% weight to h2==0: ifelse(h2s == 0,n,n/(n-1))
+    Lambda_prior = Lambda_prior
+    # from above
+  )
+```
+
+
